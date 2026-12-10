@@ -81,9 +81,26 @@ function readBody(req, limit) {
   });
 }
 
-function createServer(addRow) {
+// Vercel 은 본문을 미리 읽어 req.body 에 넣어 주고, 직접 실행할 때는 스트림에서 읽는다
+async function readText(req, limit) {
+  if (req.body === undefined) return readBody(req, limit);
+  const text = typeof req.body === 'string' ? req.body : Buffer.isBuffer(req.body) ? req.body.toString('utf8') : JSON.stringify(req.body);
+  if (Buffer.byteLength(text) > limit) throw new Error('too large');
+  return text;
+}
+
+// 키나 파일 경로가 화면에 새지 않게, 어느 설정이 문제인지만 알려준다
+function configStatus(env) {
+  try { loadConfig(env); return { ok: true, message: 'configured' }; }
+  catch (e) {
+    const missing = /환경 변수가 없습니다/.test(e.message);
+    return { ok: false, message: missing ? e.message : '서비스 계정 키(JSON)를 읽을 수 없습니다.' };
+  }
+}
+
+function createHandler(addRow, env = process.env) {
   const page = path.join(__dirname, 'index.html');
-  return http.createServer(async (req, res) => {
+  return async (req, res) => {
     const url = req.url.split('?')[0];
     const send = (code, body, type = 'text/plain; charset=utf-8') => {
       res.writeHead(code, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' });
@@ -94,10 +111,14 @@ function createServer(addRow) {
       return fs.readFile(page, (e, buf) => e ? send(500, 'page missing') : send(200, buf, 'text/html; charset=utf-8'));
     }
     if (req.method === 'GET' && url === '/healthz') return send(200, 'ok');
+    if (req.method === 'GET' && url === '/api/rsvp') {
+      const status = configStatus(env);
+      return send(status.ok ? 200 : 503, status.message);
+    }
     if (req.method !== 'POST' || url !== '/api/rsvp') return send(404, 'not found');
 
     let d;
-    try { d = JSON.parse(await readBody(req, 4096)); } catch (_) { return send(400, 'bad request'); }
+    try { d = JSON.parse(await readText(req, 4096)); } catch (_) { return send(400, 'bad request'); }
     const text = v => (typeof v === 'string' ? v.trim().slice(0, 100) : '');
     if (!d || !['rsvp', 'cancel'].includes(d.type) || !text(d.name)) return send(400, 'bad request');
 
@@ -112,17 +133,28 @@ function createServer(addRow) {
     } catch (e) {
       // 참석자 화면에는 이미 "확정"이 떠 있으므로, 나중에 옮겨 적을 수 있게 내용을 로그에 남긴다
       console.error('[rsvp] 시트 저장 실패:', e.message, JSON.stringify(row));
-      send(502, 'sheet error');
+      // 밖으로는 어느 단계의 몇 번 오류인지만 보낸다
+      const code = /^(Sheets API|토큰 발급 실패) \d+/.exec(e.message);
+      send(502, code ? `sheet error: ${code[0]}` : 'sheet error: not configured');
     }
-  });
+  };
 }
+
+const createServer = (addRow, env) => http.createServer(createHandler(addRow, env));
+
+// 설정은 첫 접수 때 읽는다. 환경 변수가 없어도 페이지와 상태 확인은 뜬다
+let sheetsWriter = null;
+const handler = createHandler(row => {
+  sheetsWriter = sheetsWriter || createSheets(loadConfig(process.env));
+  return sheetsWriter(row);
+});
 
 if (require.main === module) {
   const config = loadConfig(process.env);
   const port = Number(process.env.PORT) || 8080;
-  createServer(createSheets(config)).listen(port, () => {
+  http.createServer(handler).listen(port, () => {
     console.log(`listening on ${port} (서비스 계정: ${config.key.client_email})`);
   });
 }
 
-module.exports = { loadConfig, createSheets, createServer };
+module.exports = { handler, loadConfig, createSheets, createServer };

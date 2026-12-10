@@ -3,7 +3,7 @@
 경북대학교 MZ 동문창업가 밋업 초대장(`index.html`)과, 참석 응답을 Google 스프레드시트에 쌓는 서버(`server.js`)입니다.
 
 - Node 20 이상, 설치할 패키지 없음
-- `GET /` 초대장, `POST /api/rsvp` 참석·취소 접수, `GET /healthz` 상태 확인
+- `GET /` 초대장, `POST /api/rsvp` 참석·취소 접수, `GET /api/rsvp` 설정 상태 확인(`configured` 또는 빠진 항목)
 - 서버가 서비스 계정으로 Google Sheets API(`spreadsheets.values.append`)를 호출합니다
 
 ## 1. Google 설정 (최초 1회)
@@ -31,6 +31,10 @@ SHEET_ID=... GOOGLE_APPLICATION_CREDENTIALS=/secure/key.json npm start
 ```
 
 `http://localhost:8080` 에서 응답을 한 번 보내고, 시트에 머리글과 한 줄이 생기는지 확인하세요.
+
+## Vercel 에 배포
+
+`index.html` 은 정적 파일로, `api/rsvp.js` 는 함수로 배포됩니다(`vercel.json`). 프로젝트의 **Settings > Environment Variables** 에 `SHEET_ID` 와 `GOOGLE_CREDENTIALS_JSON`(키 파일 내용 전체)을 넣고 **다시 배포**해야 적용됩니다.
 
 ## 배포할 때 알아 둘 것
 
