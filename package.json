@@ -1,0 +1,12 @@
+{
+  "name": "knu-meetup",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KNU MeetUp 초대장과 참석 응답 서버",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

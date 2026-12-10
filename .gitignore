@@ -1,0 +1,6 @@
+# 서비스 계정 키(JSON)와 비밀 값은 절대 올리지 않는다
+*.json
+!package.json
+.env
+.claude/
+node_modules/
